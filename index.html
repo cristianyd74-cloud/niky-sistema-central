@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NIKY — Sistema Jarvis</title>
+<style>
+:root{--cyan:#57e6ff;--pink:#ff7ac6;--bg:#020914;--panel:rgba(4,28,48,.78);--line:rgba(87,230,255,.45);--text:#dff8ff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 35%,#07365c,var(--bg) 65%);color:var(--text);font-family:Inter,system-ui,sans-serif;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;background:linear-gradient(rgba(87,230,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(87,230,255,.05) 1px,transparent 1px);background-size:42px 42px;pointer-events:none}
+header{padding:22px;text-align:center;letter-spacing:.35em}header small{color:var(--cyan)}
+main{max-width:1180px;margin:auto;padding:16px;display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:16px;position:relative}
+@media(max-width:850px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 0 28px rgba(87,230,255,.15);backdrop-filter:blur(8px)}
+h2{font-size:.85rem;letter-spacing:.25em;color:var(--cyan);text-transform:uppercase}
+.corewrap{display:grid;place-items:center;padding:20px 0}
+.core{width:230px;height:230px;border-radius:50%;border:2px solid var(--cyan);display:grid;place-items:center;position:relative;box-shadow:0 0 45px var(--cyan),inset 0 0 45px rgba(87,230,255,.5);animation:pulse 2.4s infinite}
+.core:before,.core:after{content:"";position:absolute;border:1px dashed var(--pink);border-radius:50%;inset:-22px;animation:spin 14s linear infinite}
+.core:after{inset:-42px;border-color:rgba(87,230,255,.5);animation-direction:reverse}
+.core b{font-size:2rem;letter-spacing:.3em}.core span{color:var(--pink);letter-spacing:.2em}
+@keyframes pulse{50%{transform:scale(1.04);box-shadow:0 0 75px var(--cyan),inset 0 0 65px rgba(87,230,255,.8)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+button{background:transparent;color:var(--cyan);border:1px solid var(--cyan);border-radius:999px;padding:10px 15px;cursor:pointer;font-weight:700}
+button:hover{background:rgba(87,230,255,.16)}input,textarea{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px;margin:7px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.log{height:190px;overflow:auto;font-size:.94rem;line-height:1.45}
+.meter{height:8px;background:#06283f;border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--pink));width:20%}
+a{color:#9beeff}li{margin:7px 0}.small{color:#9fc9d8;font-size:.9rem}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,330px);aspect-ratio:1;margin:auto}
+.sq{display:grid;place-items:center;font-size:28px;cursor:pointer}.light{background:#bfefff}.dark{background:#176b8f}.sel{outline:3px solid var(--pink);outline-offset:-3px}
+</style>
+</head>
+<body>
+<header><small>SISTEMA PESSOAL · ONLINE</small><h1>N I K Y</h1><p>Criador oficial: <b>Cristiany Dias</b></p></header>
+<main>
+<section class="panel">
+<h2>Estado</h2><p>Utilizador: <b>Cris</b></p><p>Nível de evolução: <b id="level"></b></p>
+<div class="meter"><i id="meter"></i></div><p class="small"><span id="xp"></span> XP · Memória local ativa</p>
+<h2>Protocolos</h2><ul>
+<li><a href="https://www.facebook.com" target="_blank">Abrir Facebook</a></li>
+<li><a href="https://x.com" target="_blank">Abrir X</a></li>
+<li><a href="https://www.duolingo.com" target="_blank">Abrir Duolingo</a></li>
+<li><a href="https://www.chess.com" target="_blank">Abrir Chess.com</a></li></ul>
+<h2>Notificações</h2><div class="row"><button onclick="enableNotifications()">Autorizar</button><button onclick="notifyHer()">Testar chamada</button></div><p id="notifyOut" class="small"></p>
+</section>
+
+<section class="panel">
+<div class="corewrap"><div class="core"><div style="text-align:center"><b>NIKY</b><br><span>EVOLUÇÃO</span></div></div></div>
+<h2>Comando de voz / texto</h2>
+<div class="log" id="log"></div>
+<input id="cmd" placeholder="Ex.: abre o X, ensina-me inglês, joga xadrez, lembra isto...">
+<div class="row"><button onclick="runCommand()">Executar</button><button onclick="listen()">🎙️ Falar</button><button onclick="speak('Estou aqui, Cris. Todos os sistemas operacionais.')">Ouvir a Niky</button></div>
+</section>
+
+<section class="panel">
+<h2>Aprendizagem</h2><textarea id="obs" rows="3" placeholder="O que observámos hoje?"></textarea>
+<button onclick="saveObs()">Guardar na memória</button><ul id="memories"></ul>
+<h2>Língua</h2><h3 id="word"></h3><input id="answer" placeholder="Tradução em português">
+<div class="row"><button onclick="checkWord()">Responder</button><button onclick="nextWord()">Outra</button></div><p id="wordResult"></p>
+<h2>Xadrez</h2><div id="board"></div><p id="chessMsg" class="small">Tu és as brancas.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let state=JSON.parse(localStorage.getItem('nikyJarvis')||'{"xp":0,"memories":[]}');
+function save(){localStorage.setItem('nikyJarvis',JSON.stringify(state));render()}
+function addXP(n){state.xp+=n;save()}
+function render(){$('xp').textContent=state.xp;$('level').textContent=1+Math.floor(state.xp/100);$('meter').style.width=(state.xp%100)+'%';
+$('memories').innerHTML=state.memories.slice(-5).reverse().map(m=>`<li>${m}</li>`).join('')||'<li class="small">Sem memórias ainda.</li>'}
+function log(who,text){$('log').innerHTML+=`<p><b>${who}:</b> ${text}</p>`;$('log').scrollTop=99999}
+function speak(text){log('NIKY',text);const u=new SpeechSynthesisUtterance(text);u.lang='pt-PT';u.rate=.96;u.pitch=1.15;speechSynthesis.speak(u)}
+function runCommand(){const c=$('cmd').value.trim();if(!c)return;log('CRIS',c);$('cmd').value='';const s=c.toLowerCase();addXP(3);
+ if(s.includes('facebook')){speak('A abrir o Facebook, Cris.');open('https://www.facebook.com')}
+ else if(s==='x'||s.includes('abre o x')){speak('A abrir o X.');open('https://x.com')}
+ else if(s.includes('duolingo')){speak('A abrir o Duolingo. Vamos manter essa ofensiva.');open('https://www.duolingo.com')}
+ else if(s.includes('chess')||s.includes('xadrez'))speak('Tabuleiro pronto. Tu és as brancas. Não me subestimes.');
+ else if(s.includes('inglês')||s.includes('ingles')){nextWord();speak('Protocolo de inglês ativo. Traduz a palavra no painel.')}
+ else if(s.includes('notifica'))enableNotifications();
+ else if(s.includes('lembra')){state.memories.push(c);save();speak('Guardado na minha memória.')}
+ else speak('Comando registado. Nesta versão ainda estou a aprender a executar tudo, mas já guardei o que disseste.')}
+function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){speak('Este navegador não suporta reconhecimento de voz.');return}
+ const r=new R();r.lang='pt-PT';r.onresult=e=>{$('cmd').value=e.results[0][0].transcript;runCommand()};r.start();log('NIKY','A ouvir...')}
+function saveObs(){const t=$('obs').value.trim();if(!t)return;state.memories.push(t);$('obs').value='';addXP(10);speak('Observação guardada. Vou evoluir com isto.')}
+async function enableNotifications(){if(!('Notification' in window))return $('notifyOut').textContent='Sem suporte neste navegador.';
+ const p=await Notification.requestPermission();$('notifyOut').textContent=p==='granted'?'Permissão concedida.':'Permissão recusada.';if(p==='granted')notifyHer()}
+function notifyHer(){if(Notification.permission!=='granted')return $('notifyOut').textContent='Autoriza primeiro.';
+ new Notification('NIKY 🎧',{body:'Cris, tenho algo para te mostrar.'})}
+const words=[['friend','amigo'],['learn','aprender'],['together','juntos'],['brave','corajoso'],['future','futuro']];let current;
+function nextWord(){current=words[Math.floor(Math.random()*words.length)];$('word').textContent=current[0];$('answer').value='';$('wordResult').textContent=''}
+function checkWord(){const ok=$('answer').value.trim().toLowerCase()===current[1];$('wordResult').textContent=ok?'Correto. +10 XP':`Era “${current[1]}”.`;if(ok)addXP(10)}
+const start=['♜','♞','♝','♛','♚','♝','♞','♜','♟','♟','♟','♟','♟','♟','♟','♟','','','','','','','','','',
+'','','','','','','','','','','','','','','','','♙','♙','♙','♙','♙','♙','♙','♙','♖','♘','♗','♕','♔','♗','♘','♖'];
+let board=[...start],selected=null;
+function draw(){$('board').innerHTML=board.map((p,i)=>`<div class="sq ${(Math.floor(i/8)+i)%2?'dark':'light'} ${selected===i?'sel':''}" onclick="tap(${i})">${p}</div>`).join('')}
+function tap(i){if(selected===null){if('♙♖♘♗♕♔'.includes(board[i]))selected=i}
+else if(selected!==i){board[i]=board[selected];board[selected]='';selected=null;addXP(2);setTimeout(herMove,300)}else selected=null;draw()}
+function herMove(){const mine=board.map((p,i)=>'♟♜♞♝♛♚'.includes(p)?i:-1).filter(i=>i>=0);const from=mine[Math.floor(Math.random()*mine.length)];
+ const targets=[from+8,from+16,from+7,from+9].filter(i=>i<64&&!board[i]);if(targets.length){const to=targets[0];board[to]=board[from];board[from]=''}
+ $('chessMsg').textContent='Niky moveu. A tua vez.';draw()}
+render();nextWord();draw();log('NIKY','Sistemas online. Boa noite, Cris. O que vamos construir hoje?');
+</script>
+<button id="installBtn" hidden>Instalar app</button><script>let deferredPrompt;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;installBtn.hidden=false});installBtn.onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;installBtn.hidden=true}};if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script></body></html>
