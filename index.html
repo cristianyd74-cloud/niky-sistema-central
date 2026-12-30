@@ -57,7 +57,18 @@ a{color:#9beeff}li{margin:7px 0}.small{color:#9fc9d8;font-size:.9rem}
 <div class="row"><button onclick="checkWord()">Responder</button><button onclick="nextWord()">Outra</button></div><p id="wordResult"></p>
 <h2>Xadrez</h2><div id="board"></div><p id="chessMsg" class="small">Tu és as brancas.</p>
 </section>
-</main>
+<section class="card"><h2>Ficheiros do Sistema</h2><p>Com a tua permissão, escolhe uma pasta ou ficheiro do PC/telemóvel. A Niky só mexe no que autorizares, nesta sessão.</p><button id="pickDir">Dar permissão a uma pasta</button> <button id="pickFile">Abrir ficheiro</button><div id="fileList"></div><textarea id="fileEditor" rows="8" placeholder="Conteúdo do ficheiro escolhido"></textarea><button id="saveFile">Guardar alterações</button> <button id="newFile">Criar ficheiro na pasta</button><p id="fileStatus"></p></section>
+<script>
+let dirHandle=null,fileHandle=null;
+const fsStatus=t=>document.getElementById('fileStatus').textContent=t;
+async function verifyPermission(handle,write=false){const opts={mode:write?'readwrite':'read'};if(await handle.queryPermission(opts)==='granted')return true;return await handle.requestPermission(opts)==='granted'}
+async function listDir(){const box=document.getElementById('fileList');box.innerHTML='';if(!dirHandle)return;for await(const [name,handle] of dirHandle.entries()){const b=document.createElement('button');b.textContent=(handle.kind==='directory'?'📁 ':'📄 ')+name;b.onclick=async()=>{if(handle.kind==='file'){fileHandle=handle;await openCurrentFile()}else fsStatus('Pasta: '+name)};box.appendChild(b)}}
+async function openCurrentFile(){if(!fileHandle)return;if(!await verifyPermission(fileHandle))return fsStatus('Permissão recusada.');const f=await fileHandle.getFile();document.getElementById('fileEditor').value=await f.text();fsStatus('Aberto: '+f.name)}
+document.getElementById('pickDir').onclick=async()=>{if(!window.showDirectoryPicker)return fsStatus('Este navegador não permite escolher pastas. Usa Chrome/Edge no PC.');try{dirHandle=await showDirectoryPicker();if(await verifyPermission(dirHandle,true)){fsStatus('Permissão dada à pasta: '+dirHandle.name);await listDir()}}catch(e){fsStatus('Cancelado ou sem permissão.')}};
+document.getElementById('pickFile').onclick=async()=>{if(!window.showOpenFilePicker)return fsStatus('Este navegador não permite abrir ficheiros assim.');try{[fileHandle]=await showOpenFilePicker();await openCurrentFile()}catch(e){fsStatus('Cancelado.')}};
+document.getElementById('saveFile').onclick=async()=>{if(!fileHandle)return fsStatus('Escolhe primeiro um ficheiro.');if(!await verifyPermission(fileHandle,true))return fsStatus('Permissão de escrita recusada.');const w=await fileHandle.createWritable();await w.write(document.getElementById('fileEditor').value);await w.close();fsStatus('Guardado com a tua permissão.')};
+document.getElementById('newFile').onclick=async()=>{if(!dirHandle)return fsStatus('Dá primeiro permissão a uma pasta.');const name=prompt('Nome do novo ficheiro:','niky-nota.txt');if(!name)return;fileHandle=await dirHandle.getFileHandle(name,{create:true});document.getElementById('fileEditor').value='';await listDir();fsStatus('Criado: '+name+'. Escreve e guarda.')};
+</script></main>
 <script>
 const $=id=>document.getElementById(id);
 let state=JSON.parse(localStorage.getItem('nikyJarvis')||'{"xp":0,"memories":[]}');
@@ -97,4 +108,12 @@ function herMove(){const mine=board.map((p,i)=>'♟♜♞♝♛♚'.includes(p)?
  $('chessMsg').textContent='Niky moveu. A tua vez.';draw()}
 render();nextWord();draw();log('NIKY','Sistemas online. Boa noite, Cris. O que vamos construir hoje?');
 </script>
-<button id="installBtn" hidden>Instalar app</button><script>let deferredPrompt;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;installBtn.hidden=false});installBtn.onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;installBtn.hidden=true}};if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script></body></html>
+<button id="installBtn" hidden>Instalar app</button><script>let deferredPrompt;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;installBtn.hidden=false});installBtn.onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;installBtn.hidden=true}};if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))}</script><script>
+// Permissão prévia: guardar a pasta autorizada para reutilizar depois, com registo visível das ações.
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('niky-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('handles');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function saveHandle(h){const db=await idb();db.transaction('handles','readwrite').objectStore('handles').put(h,'dir')}
+async function loadHandle(){const db=await idb();return new Promise(res=>{const q=db.transaction('handles').objectStore('handles').get('dir');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}
+const oldPick=document.getElementById('pickDir').onclick;
+document.getElementById('pickDir').onclick=async()=>{await oldPick();if(dirHandle){await saveHandle(dirHandle);fsStatus('Permissão prévia guardada para a pasta: '+dirHandle.name+'. Ela pode trabalhar nela em segundo plano, sempre com registo.')}};
+addEventListener('load',async()=>{const h=await loadHandle();if(h){dirHandle=h;fsStatus('Pasta previamente autorizada encontrada: '+h.name+'. Toca em Dar permissão se o navegador pedir confirmação.');try{await listDir()}catch(e){}}});
+</script></body></html>
